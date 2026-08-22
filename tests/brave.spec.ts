@@ -69,20 +69,20 @@ describe('Brave result mapping', () => {
 
 describe('BraveSearchProvider availability', () => {
   it('is unavailable without a key', () => {
-    expect(new BraveSearchProvider({ ...options, apiKey: '' }).available()).toBe(false)
+    expect(new BraveSearchProvider(() => ({ ...options, apiKey: '' })).available()).toBe(false)
   })
 
   it('is available with a key', () => {
-    expect(new BraveSearchProvider(options).available()).toBe(true)
+    expect(new BraveSearchProvider(() => options).available()).toBe(true)
   })
 
   it('is misconfigured when the base URL is unparseable', () => {
-    expect(new BraveSearchProvider({ ...options, baseURL: 'not a url' }).available()).toBe(false)
+    expect(new BraveSearchProvider(() => ({ ...options, baseURL: 'not a url' })).available()).toBe(false)
   })
 
   it('is misconfigured when numResults is set but not a positive integer', () => {
-    expect(new BraveSearchProvider({ ...options, numResults: -1 }).available()).toBe(false)
-    expect(new BraveSearchProvider({ ...options, numResults: 1.5 }).available()).toBe(false)
+    expect(new BraveSearchProvider(() => ({ ...options, numResults: -1 })).available()).toBe(false)
+    expect(new BraveSearchProvider(() => ({ ...options, numResults: 1.5 })).available()).toBe(false)
   })
 })
 
@@ -91,7 +91,7 @@ describe('BraveSearchProvider request mapping', () => {
     const fetchMock = vi.fn(async () => jsonResponse({ web: { results: [{ url: 'https://a.test' }] } }))
     vi.stubGlobal('fetch', fetchMock)
 
-    const provider = new BraveSearchProvider(options)
+    const provider = new BraveSearchProvider(() => options)
     await provider.search({ query: 'hello world', maxResults: 5 })
 
     expect(fetchMock).toHaveBeenCalledOnce()
@@ -107,7 +107,7 @@ describe('BraveSearchProvider request mapping', () => {
   it('falls back to the configured numResults when a request omits maxResults', async () => {
     const fetchMock = vi.fn(async () => jsonResponse({ web: { results: [] } }))
     vi.stubGlobal('fetch', fetchMock)
-    await new BraveSearchProvider({ ...options, numResults: 7 }).search({ query: 'q' })
+    await new BraveSearchProvider(() => ({ ...options, numResults: 7 })).search({ query: 'q' })
     const [url] = fetchMock.mock.calls[0] as unknown as [string]
     expect(new URL(url).searchParams.get('count')).toBe('7')
   })
@@ -115,7 +115,7 @@ describe('BraveSearchProvider request mapping', () => {
   it('lets a request maxResults win over the configured numResults', async () => {
     const fetchMock = vi.fn(async () => jsonResponse({ web: { results: [] } }))
     vi.stubGlobal('fetch', fetchMock)
-    await new BraveSearchProvider({ ...options, numResults: 7 }).search({ query: 'q', maxResults: 2 })
+    await new BraveSearchProvider(() => ({ ...options, numResults: 7 })).search({ query: 'q', maxResults: 2 })
     const [url] = fetchMock.mock.calls[0] as unknown as [string]
     expect(new URL(url).searchParams.get('count')).toBe('2')
   })
@@ -123,7 +123,7 @@ describe('BraveSearchProvider request mapping', () => {
   it('omits count when neither maxResults nor a configured default is set', async () => {
     const fetchMock = vi.fn(async () => jsonResponse({ web: { results: [] } }))
     vi.stubGlobal('fetch', fetchMock)
-    await new BraveSearchProvider(options).search({ query: 'q' })
+    await new BraveSearchProvider(() => options).search({ query: 'q' })
     const [url] = fetchMock.mock.calls[0] as unknown as [string]
     expect(new URL(url).searchParams.has('count')).toBe(false)
   })
@@ -131,7 +131,7 @@ describe('BraveSearchProvider request mapping', () => {
   it('clamps the sent count to Brave\'s documented maximum', async () => {
     const fetchMock = vi.fn(async () => jsonResponse({ web: { results: [] } }))
     vi.stubGlobal('fetch', fetchMock)
-    await new BraveSearchProvider(options).search({ query: 'q', maxResults: 50 })
+    await new BraveSearchProvider(() => options).search({ query: 'q', maxResults: 50 })
     const [url] = fetchMock.mock.calls[0] as unknown as [string]
     expect(new URL(url).searchParams.get('count')).toBe('20')
   })
@@ -140,7 +140,7 @@ describe('BraveSearchProvider request mapping', () => {
     const fetchMock = vi.fn(async () => jsonResponse({ web: { results: [] } }))
     vi.stubGlobal('fetch', fetchMock)
     const controller = new AbortController()
-    await new BraveSearchProvider(options).search({ query: 'q' }, controller.signal)
+    await new BraveSearchProvider(() => options).search({ query: 'q' }, controller.signal)
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(init.signal).toBe(controller.signal)
   })
@@ -149,63 +149,63 @@ describe('BraveSearchProvider request mapping', () => {
 describe('BraveSearchProvider error handling', () => {
   it('maps an HTTP error to WEB_PROVIDER_ERROR with the structured detail', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: { detail: 'bad key', status: 401 } }, { status: 401 })))
-    await expect(new BraveSearchProvider(options).search({ query: 'q' }))
+    await expect(new BraveSearchProvider(() => options).search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR', message: 'bad key' }))
   })
 
   it('accepts a plain-string error field', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'rate limited' }, { status: 429 })))
-    await expect(new BraveSearchProvider(options).search({ query: 'q' }))
+    await expect(new BraveSearchProvider(() => options).search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR', message: 'rate limited' }))
   })
 
   it('keeps a status-line message when the error body is not JSON', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('gateway down', { status: 502 })))
-    await expect(new BraveSearchProvider(options).search({ query: 'q' }))
+    await expect(new BraveSearchProvider(() => options).search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR', message: 'Brave API error (HTTP 502)' }))
   })
 
   it('keeps the status-line message when the JSON error body carries no detail', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({}, { status: 500 })))
-    await expect(new BraveSearchProvider(options).search({ query: 'q' }))
+    await expect(new BraveSearchProvider(() => options).search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ message: 'Brave API error (HTTP 500)' }))
   })
 
   it('maps a network failure to WEB_PROVIDER_ERROR', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('connection refused'))))
-    await expect(new BraveSearchProvider(options).search({ query: 'q' }))
+    await expect(new BraveSearchProvider(() => options).search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR' }))
   })
 
   it('maps an abort to WEB_ABORTED', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new DOMException('aborted', 'AbortError'))))
-    await expect(new BraveSearchProvider(options).search({ query: 'q' }))
+    await expect(new BraveSearchProvider(() => options).search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_ABORTED' }))
   })
 
   it('maps an unparseable success body to WEB_PROVIDER_ERROR', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 200 })))
-    await expect(new BraveSearchProvider(options).search({ query: 'q' }))
+    await expect(new BraveSearchProvider(() => options).search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR' }))
   })
 
   it('maps a well-formed body of the wrong shape to WEB_PROVIDER_ERROR, not a raw TypeError', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ web: { results: {} } }, { status: 200 })))
-    await expect(new BraveSearchProvider(options).search({ query: 'q' }))
+    await expect(new BraveSearchProvider(() => options).search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR' }))
   })
 
   it('surfaces an abort during success-body parse as WEB_ABORTED, not provider error', async () => {
     const body = { json: () => Promise.reject(new DOMException('aborted', 'AbortError')), ok: true, status: 200 }
     vi.stubGlobal('fetch', vi.fn(async () => body as unknown as Response))
-    await expect(new BraveSearchProvider(options).search({ query: 'q' }))
+    await expect(new BraveSearchProvider(() => options).search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_ABORTED' }))
   })
 
   it('surfaces an abort during error-body parse as WEB_ABORTED', async () => {
     const body = { json: () => Promise.reject(new DOMException('aborted', 'AbortError')), ok: false, status: 500 }
     vi.stubGlobal('fetch', vi.fn(async () => body as unknown as Response))
-    await expect(new BraveSearchProvider(options).search({ query: 'q' }))
+    await expect(new BraveSearchProvider(() => options).search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_ABORTED' }))
   })
 })
@@ -259,7 +259,10 @@ describe('web-search-brave plugin registration', () => {
     }
   })
 
-  it('is unavailable when neither config nor env supplies a key', async () => {
+  it('refuses the search loudly when neither config nor env supplies a key', async () => {
+    // The provider stays available — the credential plane may serve the next
+    // search — so the refusal is the per-search credential error, mirroring
+    // the DeepSeek search provider's semantics.
     const prev = process.env.BRAVE_API_KEY
     delete process.env.BRAVE_API_KEY
     try {
@@ -267,7 +270,7 @@ describe('web-search-brave plugin registration', () => {
       await ctx.plugin(WebRuntime, { searchProvider: BRAVE_PROVIDER_ID })
       await ctx.plugin(bravePlugin, {})
       await expect(ctx.web.search({ query: 'q' }))
-        .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_CONFIGURED_UNAVAILABLE' }))
+        .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_CREDENTIAL_MISSING' }))
     } finally {
       if (prev !== undefined) process.env.BRAVE_API_KEY = prev
     }

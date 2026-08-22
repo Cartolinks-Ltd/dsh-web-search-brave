@@ -5,6 +5,10 @@
  * `page_age` to `publishedAt`, keeps URL-only entries (the seam's optional
  * fields exist for exactly that), and omits `content` because Brave returns no
  * generated answer.
+ *
+ * Options are resolved per search, not captured at construction: the settings
+ * section is live, so a committed endpoint or key-reference change must reach
+ * the NEXT search without re-registration.
  * @module @deepseek-ai/dsh-web-search-brave/provider
  */
 
@@ -15,6 +19,7 @@ import type {
   WebSearchResult,
   WebSearchSource,
 } from '@deepseek-ai/dsh-web'
+import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
 import type { BraveError, BraveSearchResponse, BraveWebResult } from './types.ts'
 
 /** Stable id this provider registers under. */
@@ -33,10 +38,14 @@ export const BRAVE_MAX_COUNT = 20
 /** Attribution header sent on every request. Bump with the package version. */
 const USER_AGENT = 'deepseek-harness/0.0.1'
 
-/** Resolved provider options (the plugin's `apply` supplies env-var and constant defaults). */
+/** Resolved provider options for one search (the plugin's `apply` supplies defaults). */
 export interface BraveSearchProviderOptions {
-  /** Brave API key. Empty/absent makes the provider unavailable. */
-  apiKey: string
+  /** Literal Brave API key; when present it wins over {@link resolveApiKey}. */
+  apiKey?: string
+  /** Resolve the key from the credential plane for one search. */
+  resolveApiKey?: () => Promise<string | undefined>
+  /** Credential reference named in diagnostics when no key resolves. */
+  apiKeyEnv?: CredentialRef
   /** Endpoint base; `/res/v1/web/search` is appended. */
   baseURL: string
   /** Default result count when a request carries no `maxResults`. */
@@ -96,28 +105,39 @@ export function mapBraveResponse(response: BraveSearchResponse): WebSearchResult
 export class BraveSearchProvider implements WebSearchProvider {
   readonly id = BRAVE_PROVIDER_ID
 
-  constructor(private readonly options: BraveSearchProviderOptions) {}
+  /**
+   * @param resolveOptions - the currently authoritative options; read once per
+   *   `available()` answer and once per search.
+   */
+  constructor(private readonly resolveOptions: () => BraveSearchProviderOptions) {}
 
   available(): boolean {
-    return this.options.apiKey.length > 0
-      && isValidBaseUrl(this.options.baseURL)
-      && (this.options.numResults === undefined || isPositiveInteger(this.options.numResults))
+    const options = this.resolveOptions()
+    return ((options.apiKey?.length ?? 0) > 0 || options.resolveApiKey !== undefined)
+      && isValidBaseUrl(options.baseURL)
+      && (options.numResults === undefined || isPositiveInteger(options.numResults))
   }
 
   async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
+    // One snapshot for the whole operation: credential resolution awaits, and
+    // a settings write landing inside that await must not send the key
+    // resolved from the old section to the endpoint named by the new one.
+    const options = this.resolveOptions()
+    const apiKey = await this.apiKey(options, signal)
+    signal?.throwIfAborted()
     // A per-request bound wins over the configured default; either may be absent.
-    const count = request.maxResults ?? this.options.numResults
+    const count = request.maxResults ?? options.numResults
     const query = new URLSearchParams({
       q: request.query,
       ...count !== undefined ? { count: String(Math.min(count, BRAVE_MAX_COUNT)) } : {},
     })
     let response: Response
     try {
-      response = await fetch(`${this.options.baseURL}/res/v1/web/search?${query}`, {
+      response = await fetch(`${options.baseURL}/res/v1/web/search?${query}`, {
         method: 'GET',
         redirect: 'error',
         headers: {
-          'x-subscription-token': this.options.apiKey,
+          'x-subscription-token': apiKey,
           'accept': 'application/json',
           'user-agent': USER_AGENT,
         },
@@ -154,6 +174,33 @@ export class BraveSearchProvider implements WebSearchProvider {
       if (isAbortError(error)) throw new WebError('Brave search aborted', 'WEB_ABORTED', { cause: error })
       throw new WebError(`Brave returned an unprocessable response body: ${String(error)}`, 'WEB_PROVIDER_ERROR', { cause: error })
     }
+  }
+
+  /** The key one search sends: the literal, else the credential plane, else the loud refusal. */
+  private async apiKey(options: BraveSearchProviderOptions, signal?: AbortSignal): Promise<string> {
+    signal?.throwIfAborted()
+    if (options.apiKey !== undefined && options.apiKey.length > 0) return options.apiKey
+    let resolved: string | undefined
+    try {
+      resolved = await (options.resolveApiKey?.() ?? Promise.resolve(undefined))
+    } catch (error: unknown) {
+      if (signal?.aborted === true || isAbortError(error)) {
+        throw new WebError('Brave search aborted', 'WEB_ABORTED', { cause: error })
+      }
+      throw new WebError(
+        `Brave search credential resolution failed: ${String(error)}`,
+        'WEB_PROVIDER_ERROR',
+        { cause: error },
+      )
+    }
+    if (resolved !== undefined && resolved.length > 0) return resolved
+    const ref = options.apiKeyEnv ?? 'BRAVE_API_KEY'
+    throw new WebError(
+      `Brave search has no API key for "${ref}"; store it through the Plugins settings card,`
+      + ' export it in the launching environment, or set a literal "apiKey" in the'
+      + ' web-search-brave config',
+      'WEB_PROVIDER_CREDENTIAL_MISSING',
+    )
   }
 }
 

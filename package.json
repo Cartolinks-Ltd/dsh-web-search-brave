@@ -45,7 +45,9 @@
     "@deepseek-ai/cordis": "*",
     "@deepseek-ai/dsh-invariants": "*",
     "@deepseek-ai/dsh-launch-environment": "*",
-    "@deepseek-ai/dsh-web": "*"
+    "@deepseek-ai/dsh-web": "*",
+    "@deepseek-ai/dsh-credentials": "*",
+    "@deepseek-ai/dsh-settings": "*"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.1"
@@ -58,6 +60,8 @@
     "@types/node": "^22.20.1",
     "tsdown": "^0.9.6",
     "typescript": "^5.7.2",
-    "vitest": "^4.0.0"
+    "vitest": "^4.0.0",
+    "@deepseek-ai/dsh-credentials": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-settings": "^0.0.1-rc.1"
   }
 }

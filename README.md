@@ -28,9 +28,12 @@ Supply the key as `BRAVE_API_KEY` in any launch-environment layer (shell, projec
 
 | Key | Default | Meaning |
 |---|---|---|
-| `apiKey` | `$BRAVE_API_KEY` | Brave API key. Empty/absent makes the provider unavailable. |
+| `apiKey` | omitted | Literal Brave API key. Prefer `apiKeyEnv` so no secret enters configuration; a non-empty literal wins. |
+| `apiKeyEnv` | `BRAVE_API_KEY` | Credential reference resolved for each search through `ctx.credentials`, or from the launch environment when that seam is absent. A missing value fails the call as `WEB_PROVIDER_CREDENTIAL_MISSING`. |
 | `baseURL` | `https://api.search.brave.com` | Endpoint base; `/res/v1/web/search` is appended. An unparseable value makes the provider unavailable. |
 | `numResults` | (unset) | Default result count when a request carries no `maxResults`. Unset sends no `count`. Must be a positive integer. |
+
+The plugin owns the `web-search-brave` settings section: on harness builds whose Plugins settings page ships a matching card, the key writes through the credentials domain (never into the settings file), and the endpoint and result default edit live — a committed change reaches the next search without a restart.
 
 ## Mapping
 
