@@ -276,3 +276,20 @@ describe('web-search-brave plugin registration', () => {
     }
   })
 })
+
+describe('endpoint normalization', () => {
+  it('strips a pasted full operation URL and trailing slashes', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ web: { results: [] } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await new BraveSearchProvider(() => ({
+      ...options,
+      baseURL: 'https://api.brave.test/res/v1/web/search',
+    })).search({ query: 'q' })
+    await new BraveSearchProvider(() => ({ ...options, baseURL: 'https://api.brave.test/' }))
+      .search({ query: 'q' })
+    for (const call of fetchMock.mock.calls) {
+      const parsed = new URL((call as unknown as [string])[0])
+      expect(`${parsed.origin}${parsed.pathname}`).toBe('https://api.brave.test/res/v1/web/search')
+    }
+  })
+})

@@ -101,6 +101,22 @@ export function mapBraveResponse(response: BraveSearchResponse): WebSearchResult
   return { sources, truncated: false }
 }
 
+/**
+ * Reduce one configured endpoint to the base the request path appends to.
+ * The predictable misconfiguration is pasting the full operation URL (or a
+ * trailing slash) into the endpoint field; both would double the path into a
+ * request Brave can only 404. Only that exact suffix is stripped — anything
+ * else stays a literal claim about the endpoint.
+ * @param baseURL - the configured endpoint base.
+ * @returns the base without a trailing slash or duplicated operation path.
+ */
+export function normalizeBaseUrl(baseURL: string): string {
+  const trimmed = baseURL.replace(/\/+$/, '')
+  return trimmed.endsWith('/res/v1/web/search')
+    ? trimmed.slice(0, -'/res/v1/web/search'.length)
+    : trimmed
+}
+
 /** The Brave-backed search provider; HTTP redirects fail as `WEB_PROVIDER_ERROR`. */
 export class BraveSearchProvider implements WebSearchProvider {
   readonly id = BRAVE_PROVIDER_ID
@@ -133,7 +149,7 @@ export class BraveSearchProvider implements WebSearchProvider {
     })
     let response: Response
     try {
-      response = await fetch(`${options.baseURL}/res/v1/web/search?${query}`, {
+      response = await fetch(`${normalizeBaseUrl(options.baseURL)}/res/v1/web/search?${query}`, {
         method: 'GET',
         redirect: 'error',
         headers: {
