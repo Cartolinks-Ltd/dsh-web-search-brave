@@ -1,0 +1,63 @@
+{
+  "name": "@cartolinks-ltd/dsh-web-search-brave",
+  "description": "Brave-backed search provider plugin for the DeepSeek Harness web capability seam (ctx.web)",
+  "version": "0.1.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Cartolinks-Ltd/dsh-web-search-brave.git"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "brave",
+    "web-search",
+    "cordis",
+    "plugin"
+  ],
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-invariants": "*",
+    "@deepseek-ai/dsh-launch-environment": "*",
+    "@deepseek-ai/dsh-web": "*"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-invariants": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-launch-environment": "^0.0.1-rc.3",
+    "@deepseek-ai/dsh-web": "^0.0.1-rc.1",
+    "@types/node": "^22.20.1",
+    "tsdown": "^0.9.6",
+    "typescript": "^5.7.2",
+    "vitest": "^4.0.0"
+  }
+}
